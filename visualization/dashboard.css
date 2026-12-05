@@ -321,3 +321,116 @@
         transform: none !important;
     }
 }
+
+/* Compact monitoring workspaces using the established teal theme. */
+.stMainBlockContainer {
+    padding-top: 3.9rem;
+    padding-inline: clamp(1rem, 2.3vw, 2.25rem);
+}
+
+[data-testid="stMainBlockContainer"] h1 {
+    font-size: clamp(1.65rem, 2.65vw, 2.35rem);
+    letter-spacing: -.035em;
+}
+
+[data-testid="stMainBlockContainer"] h2 {
+    font-size: 1.32rem;
+}
+
+.st-key-dataset_stats [data-testid="stMetric"] {
+    min-height: 77px;
+    padding: .55rem .55rem .5rem .75rem;
+}
+
+.st-key-dataset_stats [data-testid="stMetricValue"] {
+    font-size: clamp(1.15rem, 2.05vw, 1.72rem);
+}
+
+.st-key-sensor_grid [class*="st-key-sensor_tile_"],
+.st-key-sim_sensor_grid [class*="st-key-replay_tile_"] {
+    background: #fff;
+    border-radius: .65rem;
+    padding: .55rem .65rem;
+}
+
+.st-key-sensor_grid [data-testid="stButton"] button {
+    min-height: 1.8rem;
+    justify-content: flex-start;
+    padding: .15rem .35rem;
+    background: #ebf3f0;
+    text-align: left;
+    font-weight: 680;
+}
+
+.st-key-sensor_grid [data-testid="stButton"] button p {
+    font-size: .82rem;
+}
+
+.sensor-card {
+    padding: .05rem 0;
+    min-width: 0;
+    line-height: 1.35;
+}
+
+.sensor-card-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .35rem;
+    font-size: .88rem;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.sensor-card strong {
+    display: block;
+    font-size: 1.4rem;
+    line-height: 1.38;
+    color: #142b2a;
+    letter-spacing: -.035em;
+    font-variant-numeric: tabular-nums;
+}
+
+.sensor-muted {
+    color: #4e6862;
+    font-size: .74rem;
+}
+
+.sensor-card-status {
+    margin-top: .2rem;
+    font-size: .74rem;
+    font-weight: 700;
+}
+
+.sensor-dot {
+    flex: 0 0 .5rem;
+    height: .5rem;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+.recorded { color: #08675e; }
+.missing { color: #a94731; }
+.pending { color: #8b5a17; }
+.recovered { color: #226888; }
+
+.sensor-trend {
+    height: 1.25rem;
+    width: 100%;
+    display: flex;
+    align-items: end;
+    gap: 2px;
+    margin: .25rem 0;
+    border-bottom: 1px solid #d9e8e2;
+}
+
+.sensor-trend i {
+    flex: 1;
+    background: #3e957b;
+    border-radius: 1px 1px 0 0;
+}
+
+.sensor-trend i.gap {
+    height: 3px;
+    background: #ca624f;
+}

@@ -80,10 +80,11 @@ def test_live_graph_keeps_boundary_gaps_visible():
 
 def test_streamlit_live_workflow_and_dataset_recovery():
     app = AppTest.from_file(Path(__file__).resolve().parents[1] / "app.py", default_timeout=20).run()
-    assert app.tabs[0].metric[2].value == "1,147"
+    assert app.metric[2].value == "1,147"
+    app.radio(key="page").set_value("Live Manual Estimator").run()
 
     def live_tab():
-        return next(tab for tab in app.tabs if tab.label == "Live Sensor Reading Estimator")
+        return app
 
     def submit(time, value, button_label):
         live = live_tab()

@@ -1,13 +1,14 @@
 """Detect gaps, reconstruct readings, and assemble export tables."""
 
 from dataclasses import dataclass
+from math import fsum
 
 import numpy as np
 import pandas as pd
 
 from data_processing.validation import ValidatedData
-from numerical_methods.lagrange_interpolation import lagrange_interpolate, local_indices
-from numerical_methods.linear_interpolation import linear_interpolate
+from numerical_methods.lagrange_interpolation import lagrange_weights, local_indices
+from numerical_methods.linear_interpolation import linear_weights
 
 METHODS = ("Linear", "Lagrange")
 RECORDED = "Recorded"
@@ -21,6 +22,59 @@ INVALID = "Numerically invalid estimate"
 class Recovery:
     values: np.ndarray
     status: np.ndarray
+
+
+@dataclass(frozen=True)
+class Estimate:
+    target: float
+    method: str
+    status: str
+    value: float = np.nan
+    anchors: tuple[int, ...] = ()
+    weights: tuple[float, ...] = ()
+    contributions: tuple[float, ...] = ()
+
+    @property
+    def degree(self) -> int | None:
+        return len(self.anchors) - 1 if self.status == RECOVERED else None
+
+
+def estimate_at(
+    times: np.ndarray, readings: np.ndarray, target: float, method: str, max_points: int = 4,
+    *, known: np.ndarray | None = None, known_times: np.ndarray | None = None,
+) -> Estimate:
+    """Evaluate a target against sorted original observations and retain its calculation."""
+    if method not in METHODS or max_points not in (2, 3, 4):
+        raise ValueError("Select a supported interpolation method and two to four points.")
+    if known is None:
+        known = np.flatnonzero(np.isfinite(readings))
+    if known_times is None:
+        known_times = times[known]
+    right = int(np.searchsorted(known_times, target))
+    if right < len(known) and known_times[right] == target:
+        index = int(known[right])
+        return Estimate(target, method, RECORDED, float(readings[index]), (index,), (1.0,))
+    if len(known) < 2:
+        return Estimate(target, method, INSUFFICIENT)
+    if right == 0 or right == len(known):
+        return Estimate(target, method, BOUNDARY)
+    selected = slice(right - 1, right + 1) if method == "Linear" else local_indices(
+        known_times, target, right, max_points,
+    )
+    anchors = tuple(map(int, known[selected]))
+    positions = known_times[selected]
+    try:
+        weights = (
+            linear_weights(float(target), *map(float, positions)) if method == "Linear"
+            else lagrange_weights(float(target), positions)
+        )
+        terms = tuple(float(readings[index]) * weight for index, weight in zip(anchors, weights))
+        value = sum(terms) if method == "Linear" else fsum(terms)
+        if np.isfinite(value):
+            return Estimate(target, method, RECOVERED, value, anchors, weights, terms)
+    except (ArithmeticError, ValueError):
+        pass
+    return Estimate(target, method, INVALID, anchors=anchors)
 
 
 def sensor_label(name: str) -> str:
@@ -48,35 +102,12 @@ def reconstruct(hours: np.ndarray, readings: np.ndarray, method: str) -> Recover
     known = np.isfinite(values)
     values[~known] = np.nan
     status = np.full(len(values), RECORDED, dtype=object)
-    known_hours, known_values = hours[known], values[known]
-    if len(known_hours) < 2:
-        status[~known] = INSUFFICIENT
-        return Recovery(values, status)
-
-    gaps = np.flatnonzero(~known)
-    positions = np.searchsorted(known_hours, hours[gaps])
-    for index, right in zip(gaps, positions):
-        if right == 0 or right == len(known_hours):
-            status[index] = BOUNDARY
-            continue
-
-        x = float(hours[index])
-        try:
-            if method == "Linear":
-                x0, x1 = map(float, known_hours[right - 1:right + 1])
-                y0, y1 = map(float, known_values[right - 1:right + 1])
-                estimate = linear_interpolate(x, x0, y0, x1, y1)
-            else:
-                anchors = local_indices(known_hours, x, right)
-                estimate = lagrange_interpolate(x, known_hours[anchors], known_values[anchors])
-        except (ArithmeticError, ValueError):
-            estimate = np.nan
-
-        if np.isfinite(estimate):
-            values[index] = estimate
-            status[index] = RECOVERED
-        else:
-            status[index] = INVALID
+    recorded = np.flatnonzero(known)
+    known_times = hours[recorded]
+    for index in np.flatnonzero(~known):
+        estimate = estimate_at(hours, values, float(hours[index]), method, known=recorded, known_times=known_times)
+        values[index] = estimate.value
+        status[index] = estimate.status
     return Recovery(values, status)
 
 
@@ -110,13 +141,14 @@ def sensor_results(
 
 
 def recover_all(
-    original: pd.DataFrame, data: ValidatedData, method: str
+    original: pd.DataFrame, data: ValidatedData, method: str,
+    results: dict[str, Recovery] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     completed = original.copy()
     summary = []
     for sensor in data.readings:
         readings = data.readings[sensor]
-        result = reconstruct(data.hours, readings.to_numpy(), method)
+        result = results[sensor] if results is not None else reconstruct(data.hours, readings.to_numpy(), method)
         missing = readings.isna().to_numpy()
         recovered = result.status == RECOVERED
         completed.loc[readings.index[missing], sensor] = ""

@@ -1,6 +1,6 @@
-# Sensor Data Recovery System
+# SensorRecover
 
-Missing industrial sensor readings can leave gaps in trend analysis and downstream calculations. This Numerical Analysis semester project detects those gaps, estimates readings from nearby observations, and compares two interpolation methods using known measurements. It runs locally in Streamlit without hardware or an external service.
+**Sensor Data Recovery System Using Numerical Interpolation Techniques** is a Numerical Analysis semester project. SensorRecover detects gaps in IIoT datasets, estimates readings from nearby observations, and compares interpolation methods with known measurements. The control room and simulator use CSV data and run locally in Streamlit without connected hardware.
 
 ## Setup
 
@@ -34,19 +34,26 @@ The bundled `datasets/iiot_all_sensors_missing_values.csv` contains 1,000 time r
 
 Its 15 sensor parameters are temperature, vibration, pressure, humidity, rotation speed, voltage, current, oil level, load, motor temperature, gearbox temperature, sound level, fan speed, reactive power, and active power. The file also contains the original timestamp and the machine failure classification indicator.
 
-Upload a UTF-8 comma-separated file with a unique header, unique valid timestamps, and at least one numerical sensor column. Select its time column. ISO 8601 timestamps are recommended for uploads. The sample uses month/day/year and a 24-hour clock. Timezone offsets are respected and naive timestamps use their recorded clock as UTC. For custom uploads, use **Non-sensor columns** to exclude numeric IDs and categorical codes with custom names. Blank cells and common missing-value markers such as `NA`, `NaN`, and `null` are treated as gaps. Non-numeric or non-finite cells in an otherwise numerical sensor produce a validation message and are treated as missing. The original CSV is kept intact.
+Upload a UTF-8 comma-separated file with a unique header, unique valid timestamps, and at least one numerical sensor column. Select its time column. ISO 8601 timestamps are recommended. The sample uses month/day/year and a 24-hour clock. Timezone offsets are respected and naive timestamps use their recorded clock as UTC. Use **Exclude IDs or other metadata** for numeric IDs and categorical codes. Blank cells and common missing markers such as `NA`, `NaN`, and `null` are treated as gaps. Non-numeric or non-finite cells in an otherwise numerical sensor produce a validation message and are treated as missing. The original CSV is kept intact.
 
 ## Using the app
 
-1. Select the sample or upload a compatible CSV. Expand **Dataset preview** to inspect the input.
-2. Select a sensor. **Missing values** shows dataset-wide counts, selected-sensor counts, and the original timestamps of missing readings.
-3. In **Interpolation & graphs**, choose Linear, Lagrange, or Compare both methods in the sidebar and click **Apply interpolation**. The table shows the estimates and recovery statuses. Comparison mode includes Lagrange minus Linear for readings recovered by both. The charts distinguish recorded points, estimated points, and missing positions.
-4. **Accuracy evaluation** hides approximately 10% of eligible known readings for the selected sensor using a fixed seed. The earliest and latest available readings stay visible. Both methods use the same remaining observations and are scored only on shared finite estimates.
-5. In **CSV export**, download the selected sensor or comparison results. To fill all sensors independently, choose a single method and click **Recover all sensors**. Downloads retain original row order and timestamp text, keep recorded values and metadata intact, and leave unrecoverable readings blank.
+| Page | What to try |
+| --- | --- |
+| **Control Room** | Review original and current completeness, the latest recorded values, and trends from the dataset. Select a sensor name to open its analysis, or recover all sensors for the current method. |
+| **Dataset Recovery** | Choose the sample or upload a CSV in **Active dataset**. Select a sensor and Linear, Lagrange, or both. Apply interpolation and inspect the Overview, Recovery Results, Visualization, Accuracy, and Export panels. |
+| **Live Simulator** | Start or step through chronological replay. Use **Trigger Failure** to schedule one, several consecutive, or randomly selected gaps for a sensor. Pause or resume, select playback speed and method, and inspect the rolling plot and recovery log. |
+| **Live Manual Estimator** | Enter observations and gaps one at a time. The manual workspace has its own session state. |
+| **Interpolation Laboratory** | Edit or add x/y points, load a known window from the selected sensor, move the target, and expand the actual calculation. Deleting a known point holds its value aside for evaluating the estimate at that x-position. |
+| **Recovery Heatmap** | Select the active dataset or already replayed rows. Filter sensors, choose a row window and method, and switch between the original and recovered views. Select a cell or use the inspection controls to see the source timestamp, value, estimate, and anchors. |
+
+Dataset accuracy evaluation hides approximately 10% of eligible known readings with a fixed seed. Both methods use the same remaining observations and are scored on shared finite estimates. CSV exports retain original row order, timestamp text, recorded values, and metadata. Unrecoverable readings remain blank.
+
+Replay speed controls arrival in the browser, independently of the original sampling interval. Navigating away pauses playback. The simulator retains each estimate as first calculated, using only recorded values received by that step. Intentionally hidden readings can be evaluated against their originals. Unknown source gaps have no ground truth, and an edge gap without both anchors may remain pending at the end of playback.
 
 ## Live Sensor Reading Estimator
 
-Open **Live Sensor Reading Estimator** to work without a CSV. Choose a sensor, an interpolation method, and a time format. Enter a time and measurement with **Add Reading**, or enter just a time with **Mark Reading as Missing**. You can use decimal times or ISO date-times such as `2026-01-01 14:30`. Naive date-times use UTC. Each sensor keeps its own readings in the current browser session.
+Open **Live Manual Estimator** to work independently of the active CSV. Choose a sensor, an interpolation method, and a time format. Enter a time and measurement with **Add Reading**, or enter just a time with **Mark Reading as Missing**. You can use decimal times or ISO date-times such as `2026-01-01 14:30`. Naive date-times use UTC. Each sensor keeps its own readings in the current browser session.
 
 For a quick demo, add 25 at time 1 and 27 at time 2, then mark time 3 missing. The gap stays pending until you add 31 at time 4. Linear Interpolation then estimates 29 at time 3. The table and graph recalculate as you add readings or change methods. **Calculate Missing Values** also runs the calculation on demand.
 
@@ -68,6 +75,6 @@ Both interpolation formulas are implemented directly. Missing values outside the
 - `data_processing/` loads, validates, summarizes, and reconstructs sensor data.
 - `numerical_methods/` implements the two interpolation formulas.
 - `evaluation/` computes reproducible held-out metrics.
-- `visualization/` draws the Matplotlib charts.
+- `visualization/` contains the Streamlit views, dashboard styling, Matplotlib graphs, and selectable recovery heatmap.
 - `datasets/` contains the original IIoT CSV.
-- `tests/` verifies numerical cases, validation, evaluation, and CSV integrity.
+- `tests/` verifies numerical cases, replay, heatmap classification, shared recovery state, and CSV integrity.
