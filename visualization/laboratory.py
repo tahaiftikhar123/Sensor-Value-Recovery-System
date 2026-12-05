@@ -1,5 +1,8 @@
 """Explore interpolation with editable observations and actual calculation terms."""
 
+from base64 import b64encode
+from io import BytesIO
+
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -87,6 +90,17 @@ def laboratory_figure(x, y, target, estimates, count):
     return fig
 
 
+def show_laboratory_chart(figure: Figure) -> None:
+    # Send the chart with the Streamlit session so a separate media request cannot miss it.
+    with BytesIO() as png:
+        figure.savefig(png, format="png", dpi=130)
+        encoded = b64encode(png.getvalue()).decode("ascii")
+    st.html(
+        '<img class="laboratory-chart" alt="Interpolation curves, recorded points and selected target" '
+        f'src="data:image/png;base64,{encoded}">'
+    )
+
+
 def replace_points(points) -> None:
     st.session_state.lab_points = points
     st.session_state.lab_base = points
@@ -162,7 +176,7 @@ def show_laboratory(workspace) -> None:
         methods = METHODS if mode == COMPARE else (mode,)
         estimates = {method: estimate_at(x, y, target, method, count) for method in methods}
         if max(np.max(np.abs(x)), np.max(np.abs(y))) < 1e150:
-            st.pyplot(laboratory_figure(x, y, target, estimates, count))
+            show_laboratory_chart(laboratory_figure(x, y, target, estimates, count))
         else:
             st.caption("The observation range is too large to plot at readable scale.")
         columns = st.columns(len(methods) + int(mode == COMPARE))

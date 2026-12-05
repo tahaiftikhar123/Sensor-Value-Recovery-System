@@ -124,6 +124,8 @@ def test_navigation_shared_recovery_and_step_regression():
     app.radio(key="page").set_value("Interpolation Laboratory").run()
     assert not app.exception
     assert app.metric[0].value == "24"
+    # The laboratory image travels in the app response rather than a server-local media URL.
+    assert any("data:image/png;base64,iVBOR" in item.proto.body for item in app.get("html"))
     app.radio(key="page").set_value("Live Simulator").run()
     next(button for button in app.button if button.label == "Step Forward").click().run()
     assert not app.exception

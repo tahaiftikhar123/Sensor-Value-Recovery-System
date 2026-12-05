@@ -9,7 +9,7 @@ from data_processing.data_loader import SAMPLE_PATH, load_csv
 from data_processing.simulator import Simulation
 from data_processing.validation import METADATA_NAMES, TIME_NAMES, normalized, validate_data
 from data_processing.workspace import Workspace
-from visualization.dashboard import load_dashboard_style
+from visualization.dashboard import load_dashboard_style, show_sidebar_brand, show_workspace_header
 from visualization.dataset_view import show_dataset_recovery
 from visualization.heatmap import show_heatmap
 from visualization.laboratory import show_laboratory
@@ -96,13 +96,13 @@ def load_workspace():
 
 
 def main() -> None:
-    st.set_page_config(page_title="SensorRecover · Sensor Data Recovery", layout="wide")
+    st.set_page_config(page_title="Sensor Recovery System · SensorRecover", layout="wide")
     load_dashboard_style()
+    show_workspace_header()
     state = st.session_state
     state.setdefault("page", PAGES[0])
     with st.sidebar:
-        st.html('<div class="recovery-controls"><span class="control-mark" aria-hidden="true">'
-                '<i></i><i></i><i></i></span>SensorRecover</div>')
+        show_sidebar_brand()
         st.caption("Industrial Sensor Monitoring & Numerical Data Recovery")
         page = st.radio("Workspace", PAGES, key="page", label_visibility="collapsed")
     if page != state.get("previous_page"):
