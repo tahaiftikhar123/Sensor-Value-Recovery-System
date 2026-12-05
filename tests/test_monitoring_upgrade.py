@@ -133,3 +133,45 @@ def test_navigation_shared_recovery_and_step_regression():
     next(button for button in app.button if button.label == "Reset").click().run()
     assert app.session_state["simulation"].position == 0
     assert "Linear" in app.session_state["workspace"].batches
+
+
+def test_heatmap_recovers_selected_method_on_demand_and_keeps_original_view():
+    app = AppTest.from_file(Path(__file__).resolve().parents[1] / "app.py", default_timeout=20).run()
+    app.radio(key="page").set_value("Recovery Heatmap").run()
+    workspace = app.session_state["workspace"]
+    assert not workspace.results
+    assert app.metric[1].value == "27"
+    assert app.metric[2].value == "0"
+
+    next(widget for widget in app.radio if widget.label == "View").set_value("After Recovery").run()
+    assert not app.exception
+    assert app.metric[2].value == "27"
+    assert app.metric[3].value == "0"
+    assert "Linear" in workspace.batches
+
+    next(widget for widget in app.radio if widget.label == "View").set_value("Original Dataset").run()
+    assert app.metric[2].value == "0"
+    assert app.metric[3].value == "27"
+    app.selectbox(key="heat_sensor").select("temperature").run()
+    next(widget for widget in app.selectbox if widget.label == "Dataset method").select("Lagrange").run()
+    assert "Lagrange" not in workspace.results
+
+    next(widget for widget in app.radio if widget.label == "View").set_value("After Recovery").run()
+    assert not app.exception
+    assert app.metric[2].value == "4"
+    assert list(workspace.results["Lagrange"]) == ["temperature"]
+    assert "Lagrange" not in workspace.batches
+
+
+def test_after_recovery_replay_leaves_unarrived_gap_pending():
+    app = AppTest.from_file(Path(__file__).resolve().parents[1] / "app.py", default_timeout=20).run()
+    sim = app.session_state["simulation"]
+    sim.advance("Linear", True)
+    sim.schedule("temperature", 1)
+    sim.advance("Linear", True)
+    app.radio(key="page").set_value("Recovery Heatmap").run()
+    next(widget for widget in app.selectbox if widget.label == "Source").select("Live replay").run()
+    next(widget for widget in app.radio if widget.label == "View").set_value("After Recovery").run()
+    assert not app.exception
+    assert sim.position == 2 and (1, 0) in sim.pending and not sim.estimates
+    assert not app.session_state["workspace"].results

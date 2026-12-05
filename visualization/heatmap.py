@@ -47,6 +47,12 @@ def show_heatmap(workspace, simulation) -> None:
             recovered[position, column] = True
     else:
         values = data.readings.to_numpy()
+        if after:
+            selected = (sensor,) if sensor is not None else tuple(sensors)
+            available = workspace.results.get(method, {})
+            if any(name not in available for name in selected):
+                with st.spinner(f"Reconstructing missing readings with {method}…"):
+                    workspace.apply(method, selected, batch=sensor is None)
         recovered = workspace.recovered_mask(method).to_numpy()
 
     start = controls[5].number_input("Start row", 1, len(values), 1, key=f"heat_start_{workspace.key}_{source}") - 1
@@ -54,16 +60,25 @@ def show_heatmap(workspace, simulation) -> None:
     indices = [sensors.index(sensor)] if sensor is not None else list(range(len(sensors)))
     recorded = np.isfinite(values)
     scoped = np.ix_(range(start, stop), indices)
-    missing, filled, remaining, _ = status_counts(recorded[scoped], recovered[scoped])
+    window_recorded = recorded[scoped]
+    window_recovered = recovered[scoped] if after else np.zeros_like(window_recorded)
+    missing, filled, remaining, _ = status_counts(window_recorded, window_recovered)
     metrics = st.columns(5, gap="small")
     for column, (label, value) in zip(metrics, (
-        ("Recorded", int(recorded[scoped].sum())), ("Original missing", missing),
+        ("Recorded", int(window_recorded.sum())), ("Original missing", missing),
         ("Reconstructed", filled), ("Remaining", remaining),
         ("Window recovery", f"{100 * filled / missing:.1f}%" if missing else "—"),
     )):
         column.metric(label, value)
     st.caption(f"Rows {start + 1}–{stop} of {len(values):,} · {data.timestamps.iloc[start]:%b %d %H:%M} to {data.timestamps.iloc[stop - 1]:%b %d %H:%M} UTC"
                + (" · Estimates retain their recovery-time method." if replay else ""))
+    if after and not missing:
+        st.caption("There are no missing readings in this window.")
+    elif after and not filled:
+        st.caption(
+            "No readings in this window have been recovered during replay yet." if replay else
+            f"{method} could not reconstruct any gaps in this window."
+        )
 
     cells = pd.DataFrame(heatmap_cells(recorded, recovered, indices, start, stop, after=after, replay=replay),
                          columns=["column", "position", "Status"])

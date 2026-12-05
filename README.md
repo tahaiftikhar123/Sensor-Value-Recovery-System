@@ -45,7 +45,7 @@ Upload a UTF-8 comma-separated file with a unique header, unique valid timestamp
 | **Live Simulator** | Start or step through chronological replay. Use **Trigger Failure** to schedule one, several consecutive, or randomly selected gaps for a sensor. Pause or resume, select playback speed and method, and inspect the rolling plot and recovery log. |
 | **Live Manual Estimator** | Enter observations and gaps one at a time. The manual workspace has its own session state. |
 | **Interpolation Laboratory** | Edit or add x/y points, load a known window from the selected sensor, move the target, and expand the actual calculation. Deleting a known point holds its value aside for evaluating the estimate at that x-position. |
-| **Recovery Heatmap** | Select the active dataset or already replayed rows. Filter sensors, choose a row window and method, and switch between the original and recovered views. Select a cell or use the inspection controls to see the source timestamp, value, estimate, and anchors. |
+| **Recovery Heatmap** | Select the active dataset or already replayed rows. Filter sensors, choose a row window and method, and switch views. **After Recovery** computes any missing batch estimates for the selected dataset sensors and method, or displays estimates already made during replay. Select a cell to see its timestamp, value, estimate, and anchors. |
 
 Dataset accuracy evaluation hides approximately 10% of eligible known readings with a fixed seed. Both methods use the same remaining observations and are scored on shared finite estimates. CSV exports retain original row order, timestamp text, recorded values, and metadata. Unrecoverable readings remain blank.
 
