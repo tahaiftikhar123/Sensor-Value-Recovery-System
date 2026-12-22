@@ -7,7 +7,7 @@ import streamlit as st
 
 from data_processing.live_readings import PENDING, UNABLE, Reading, elapsed_time, estimate_readings, save_reading
 from data_processing.missing_values import METHODS, RECOVERED
-from visualization.dashboard import download_csv
+from visualization.dashboard import download_csv, show_table
 from visualization.graphs import sensor_figure
 
 SENSORS = (
@@ -132,9 +132,9 @@ def show_live_results(
                 lambda reading: f"{reading:.10g}" if np.isfinite(reading) else "Missing"
             ),
         })
-        st.dataframe(
-            display, hide_index=True,
-            column_config={"Estimated Reading": st.column_config.NumberColumn(format="%.10g")},
+        show_table(
+            display,
+            column_config={"Estimated Reading": st.column_config.NumberColumn(alignment="left", format="%.10g")},
         )
 
     times = elapsed_time(readings) if date_time else np.array([reading.time for reading in readings])

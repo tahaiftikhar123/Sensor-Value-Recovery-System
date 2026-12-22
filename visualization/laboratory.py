@@ -10,6 +10,7 @@ from matplotlib.figure import Figure
 
 from data_processing.missing_values import METHODS, RECORDED, RECOVERED, estimate_at, sensor_label
 from numerical_methods.lagrange_interpolation import lagrange_interpolate
+from visualization.dashboard import TABLE_ROW_HEIGHT, show_table
 from visualization.graphs import COLORS
 
 DEFAULT_POINTS = ((0.0, 20.0), (2.0, 26.0), (4.0, 22.0), (6.0, 34.0))
@@ -50,7 +51,10 @@ def calculation_details(estimate, x, y, timestamps=None) -> None:
         else:
             st.latex(r"L_i(x)=\prod_{j\ne i}\frac{x-x_j}{x_i-x_j},\qquad P(x)=\sum_i y_iL_i(x)")
             st.write(" + ".join(f"({term:.10g})" for term in estimate.contributions) + f" = **{estimate.value:.10g}**")
-        st.dataframe(details, hide_index=True)
+        show_table(details, column_config={
+            name: st.column_config.NumberColumn(alignment="left", format="%.8g")
+            for name in ("x", "Observed y", "Weight", "Contribution")
+        })
 
 
 def laboratory_figure(x, y, target, estimates, count):
@@ -84,7 +88,7 @@ def laboratory_figure(x, y, target, estimates, count):
             ax.scatter([target], [estimate.value], s=65, marker="o" if method == "Linear" else "^",
                        color=COLORS[method], zorder=5, label=f"{method} estimate")
     ax.set(xlabel="Independent variable x", ylabel="Observed value y")
-    ax.legend(loc="best", fontsize=8, ncols=2)
+    ax.legend(loc="best", fontsize=9, ncols=2)
     ax.grid(axis="y", color="#E1ECE8")
     ax.spines[["right", "top"]].set_visible(False)
     return fig
@@ -101,9 +105,10 @@ def show_laboratory_chart(figure: Figure) -> None:
     )
 
 
-def replace_points(points) -> None:
+def replace_points(points, sensor: str | None = None) -> None:
     st.session_state.lab_points = points
     st.session_state.lab_base = points
+    st.session_state.lab_sensor = sensor
     st.session_state.lab_revision = st.session_state.get("lab_revision", 0) + 1
     st.session_state.pop("lab_target", None)
     st.session_state.pop("lab_hidden", None)
@@ -117,13 +122,21 @@ def show_laboratory(workspace) -> None:
         replace_points(pd.DataFrame(DEFAULT_POINTS, columns=["x", "y"]))
     if "lab_base" not in state:
         state.lab_base = state.lab_points
-    options, results = st.columns([1, 2], gap="medium")
+    options, results = st.columns([2, 3], gap="medium")
     with options, st.container(border=True):
-        st.subheader("Known observations")
+        source = state.get("lab_sensor")
+        st.subheader(f"{source} observations" if source else "Known observations")
+        st.caption("Double-click a cell to edit it. Choose a target x between the known points.")
         editor_key = f"lab_editor_{state.lab_revision}"
         edited = st.data_editor(
             state.lab_base, num_rows="dynamic", hide_index=True, key=editor_key,
-            column_config={label: st.column_config.NumberColumn(label) for label in ("x", "y")},
+            row_height=TABLE_ROW_HEIGHT,
+            column_config={
+                "x": st.column_config.NumberColumn(
+                    "X (hours)" if source else "X", width="medium", alignment="left", format="%.9g",
+                ),
+                "y": st.column_config.NumberColumn("Y (reading)", width="medium", alignment="left", format="%.9g"),
+            },
         )
         for i in state.get(editor_key, {}).get("deleted_rows", []):
             point = state.lab_base.iloc[i]
@@ -139,10 +152,11 @@ def show_laboratory(workspace) -> None:
             sensor = workspace.sensor
             known = workspace.data.readings[sensor].notna().to_numpy()
             indices = np.flatnonzero(known)[-8:]
-            if right.button("Load sensor points", disabled=len(indices) < 2, width="stretch", help=sensor_label(sensor)):
+            if right.button("Load sensor points", disabled=len(indices) < 2, width="stretch",
+                            help=f"Load the latest recorded {sensor_label(sensor)} readings"):
                 replace_points(pd.DataFrame({
                     "x": workspace.data.hours[indices], "y": workspace.data.readings[sensor].iloc[indices].to_numpy(),
-                }))
+                }), sensor_label(sensor))
                 st.rerun()
         mode = st.selectbox("Interpolation", [COMPARE, *METHODS], key="lab_method")
         count = st.selectbox("Lagrange points", (2, 3, 4), index=2, key="lab_count", disabled=mode == "Linear")
@@ -179,7 +193,8 @@ def show_laboratory(workspace) -> None:
             show_laboratory_chart(laboratory_figure(x, y, target, estimates, count))
         else:
             st.caption("The observation range is too large to plot at readable scale.")
-        columns = st.columns(len(methods) + int(mode == COMPARE))
+        with st.container(key="lab_estimates"):
+            columns = st.columns(len(methods) + int(mode == COMPARE), gap="small", vertical_alignment="top")
         for column, (method, estimate) in zip(columns, estimates.items()):
             column.metric(f"{method} value", f"{estimate.value:.9g}" if np.isfinite(estimate.value) else "—")
             if estimate.status == RECORDED:

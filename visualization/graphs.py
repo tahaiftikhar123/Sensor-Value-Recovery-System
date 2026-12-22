@@ -65,6 +65,6 @@ def sensor_figure(
     ax.set_axisbelow(True)
     ax.spines[["top", "right"]].set_visible(False)
     ax.spines[["bottom", "left"]].set_color("#A4BAB3")
-    ax.tick_params(colors="#455E59", labelsize=8)
-    ax.legend(loc="best", facecolor="#F3F8F6", edgecolor="#D9E4E1", fontsize=8)
+    ax.tick_params(colors="#455E59", labelsize=10)
+    ax.legend(loc="best", facecolor="#F3F8F6", edgecolor="#D9E4E1", fontsize=9)
     return figure

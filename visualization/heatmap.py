@@ -91,8 +91,14 @@ def show_heatmap(workspace, simulation) -> None:
         "mark": {"type": "rect", "cornerRadius": 2, "stroke": "#F1F5F4", "strokeWidth": 0.7, "cursor": "pointer"},
         "params": [{"name": "cell", "select": {"type": "point", "fields": ["column", "position"], "toggle": False}}],
         "encoding": {
-            "x": {"field": "Row", "type": "ordinal", "axis": {"title": "Chronological row", "labelAngle": 0, "labelOverlap": True}},
-            "y": {"field": "Sensor", "type": "ordinal", "sort": [sensor_label(sensors[i]) for i in indices], "axis": {"title": None}},
+            "x": {
+                "field": "Row", "type": "ordinal",
+                "axis": {"title": "Chronological row", "labelAngle": 0, "labelOverlap": True, "labelFontSize": 13},
+            },
+            "y": {
+                "field": "Sensor", "type": "ordinal", "sort": [sensor_label(sensors[i]) for i in indices],
+                "axis": {"title": None, "labelFontSize": 14, "labelLimit": 180},
+            },
             "color": {"field": "Status", "type": "nominal", "scale": {"domain": list(COLORS), "range": list(COLORS.values())},
                       "legend": {"orient": "bottom", "title": None}},
             "tooltip": [{"field": name, "type": "nominal"} for name in ("Sensor", "Timestamp", "Status")],

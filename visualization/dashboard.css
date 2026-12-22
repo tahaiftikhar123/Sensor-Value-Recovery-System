@@ -384,7 +384,39 @@
 }
 
 [data-testid="stMainBlockContainer"] h2 {
-    font-size: 1.32rem;
+    font-size: 1.45rem;
+}
+
+[data-testid="stCaptionContainer"] {
+    color: #4b645f;
+    opacity: 1;
+}
+
+[data-testid="stCaptionContainer"] p {
+    color: inherit;
+    font-size: .87rem;
+    line-height: 1.45;
+}
+
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"] {
+    color: #b5cbc5;
+}
+
+[data-testid="stWidgetLabel"] p,
+[data-testid="stMetricLabel"] p {
+    font-size: .88rem;
+    font-weight: 650;
+}
+
+.st-key-lab_estimates [data-testid="stMetricValue"] {
+    font-size: clamp(1.05rem, 2vw, 1.55rem);
+    font-variant-numeric: tabular-nums;
+}
+
+.st-key-lab_estimates [data-testid="stMetricValue"] > div,
+.st-key-lab_estimates [data-testid="stMetricLabel"] p {
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .st-key-dataset_stats [data-testid="stMetric"] {
@@ -403,17 +435,28 @@
     padding: .55rem .65rem;
 }
 
+.st-key-sensor_grid [class*="st-key-sensor_tile_"]:is(:hover, :focus-within) {
+    box-shadow: inset 0 0 0 1px #5b9d8d, 0 5px 14px #14443b1f;
+}
+
 .st-key-sensor_grid [data-testid="stButton"] button {
-    min-height: 1.8rem;
+    min-height: 2.35rem;
     justify-content: flex-start;
-    padding: .15rem .35rem;
-    background: #ebf3f0;
+    padding: .25rem .45rem;
+    background: #e5f1ec;
+    color: #124a42;
     text-align: left;
-    font-weight: 680;
 }
 
 .st-key-sensor_grid [data-testid="stButton"] button p {
-    font-size: .82rem;
+    font-size: 1rem;
+    font-weight: 750;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+.st-key-sensor_grid [data-testid="stButton"] button:is(:hover, :focus-visible) {
+    background: #d5eae2;
 }
 
 .sensor-card {
@@ -427,14 +470,14 @@
     align-items: center;
     justify-content: space-between;
     gap: .35rem;
-    font-size: .88rem;
-    font-weight: 700;
+    font-size: 1rem;
+    font-weight: 750;
     overflow-wrap: anywhere;
 }
 
 .sensor-card strong {
     display: block;
-    font-size: 1.4rem;
+    font-size: 1.6rem;
     line-height: 1.38;
     color: #142b2a;
     letter-spacing: -.035em;
@@ -443,12 +486,16 @@
 
 .sensor-muted {
     color: #4e6862;
-    font-size: .74rem;
+    font-size: .84rem;
 }
 
 .sensor-card-status {
-    margin-top: .2rem;
-    font-size: .74rem;
+    display: inline-block;
+    margin: .2rem 0 .15rem;
+    border-radius: .4rem;
+    padding: .13rem .4rem;
+    background: #f0f5f2;
+    font-size: .81rem;
     font-weight: 700;
 }
 

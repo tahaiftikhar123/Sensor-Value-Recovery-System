@@ -8,6 +8,7 @@ import streamlit as st
 
 from data_processing.missing_values import METHODS, RECORDED, RECOVERED, Recovery, sensor_label
 from data_processing.simulator import Simulation
+from visualization.dashboard import show_table
 from visualization.graphs import sensor_figure
 from visualization.monitoring import sensor_card
 
@@ -17,7 +18,7 @@ SPEEDS = {"Slow · 0.5 rows/s": 2.0, "Normal · 1 row/s": 1.0, "Fast · 4 rows/s
 def show_simulator(sim: Simulation) -> None:
     st.title("Live Sensor Failure Simulator")
     st.caption("Replay the active dataset and simulate collection interruptions. Times below come from the dataset.")
-    controls = st.columns([1, 1, 1, 1.5, 1.3, 1.15], gap="small")
+    controls = st.columns([1, 1, 1, 1.5, 1.3, 1.15], gap="small", vertical_alignment="bottom")
     action = "Resume" if sim.position else "Start"
     if controls[0].button(action, disabled=sim.running or sim.position == sim.total, width="stretch"):
         sim.running = True
@@ -34,7 +35,7 @@ def show_simulator(sim: Simulation) -> None:
     method = controls[4].selectbox("Recovery method", METHODS)
     automatic = controls[5].toggle("Auto recovery", value=True)
     interval = SPEEDS[speed]
-    actions = st.columns([1, 1, 2], gap="small")
+    actions = st.columns([1, 1, 2], gap="small", vertical_alignment="bottom")
     if actions[0].button("Step Forward", disabled=sim.running or sim.position == sim.total):
         sim.advance(method, automatic)
     if actions[1].button("Recover Pending", disabled=not (sim.running or sim.pending)):
@@ -42,7 +43,9 @@ def show_simulator(sim: Simulation) -> None:
     sensors = sim.data.readings.columns.tolist()
     chart_sensor = actions[2].selectbox("Chart sensor", sensors, format_func=sensor_label)
     with st.expander("Simulate a sensor failure", expanded=True):
-        sensor_col, type_col, length_col, probability_col, trigger_col = st.columns([2, 2, 1, 1, 1.5], gap="small")
+        sensor_col, type_col, length_col, probability_col, trigger_col = st.columns(
+            [2, 2, 1, 1, 1.5], gap="small", vertical_alignment="bottom",
+        )
         sensor = sensor_col.selectbox("Affected sensor", sensors, format_func=sensor_label)
         failure = type_col.selectbox("Failure type", ["Single reading", "Consecutive readings", "Random missing readings"])
         length = length_col.number_input("Steps", min_value=1, max_value=10, value=3, disabled=failure == "Single reading")
@@ -106,7 +109,7 @@ def show_replay(sim: Simulation, sensor: str) -> None:
         ]
         if verified:
             with st.expander("Accuracy on intentionally hidden readings"):
-                st.dataframe(pd.DataFrame(verified), hide_index=True)
+                show_table(pd.DataFrame(verified))
     with activity, st.container(height=312, border=True):
         st.subheader("Recovery events")
         for row, message in list(sim.events)[:35]:

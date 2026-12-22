@@ -8,7 +8,7 @@ import streamlit as st
 from data_processing.missing_values import INVALID, METHODS, RECOVERED, missing_summary, recover_all, sensor_label, sensor_results
 from data_processing.validation import normalized
 from evaluation.accuracy import evaluate
-from visualization.dashboard import download_csv
+from visualization.dashboard import download_csv, show_table
 from visualization.graphs import sensor_figure
 from visualization.laboratory import COMPARE
 
@@ -23,9 +23,11 @@ def show_evaluation(hours, readings) -> None:
         f"{evaluation.held_out:,} recorded readings were temporarily hidden. "
         f"Both methods were scored on the same {evaluation.compared:,} readings with finite estimates."
     )
-    st.dataframe(
-        evaluation.metrics, hide_index=True,
-        column_config={metric: st.column_config.NumberColumn(format="%.4g") for metric in ("MAE", "RMSE")},
+    show_table(
+        evaluation.metrics,
+        column_config={
+            metric: st.column_config.NumberColumn(alignment="left", format="%.4g") for metric in ("MAE", "RMSE")
+        },
     )
     if evaluation.compared < evaluation.held_out:
         st.warning("Some held-out readings had an invalid estimate and were excluded from both scores.")
@@ -64,7 +66,7 @@ def show_dataset_recovery(workspace, filename, go) -> None:
             for warning in data.warnings:
                 st.warning(warning)
     with st.expander("Dataset preview"):
-        st.dataframe(original.head(20), hide_index=True)
+        show_table(original.head(20))
         st.caption(f"Showing the first {min(len(original), 20):,} records in their original order.")
 
     methods = METHODS if mode == COMPARE else (mode,)
@@ -82,8 +84,8 @@ def show_dataset_recovery(workspace, filename, go) -> None:
             summary_column, detail_column = st.columns([1.55, 1], gap="medium")
         with summary_column, st.container(border=True, key="gap_summary"):
             st.subheader("Missing readings by sensor")
-            st.dataframe(
-                missing_summary(readings), hide_index=True, height=350,
+            show_table(
+                missing_summary(readings), height=350,
                 column_config={
                     "Missing %": st.column_config.ProgressColumn(
                         "Missing %", format="%.2f%%", min_value=0, max_value=100,
@@ -98,15 +100,15 @@ def show_dataset_recovery(workspace, filename, go) -> None:
             col3.metric("Missing %", f"{100 * missing_count / len(selected):.2f}%")
             with st.expander("Timestamps of missing readings"):
                 if missing_count:
-                    st.dataframe(
+                    show_table(
                         original.loc[selected.index[missing.to_numpy()], [data.time_column]],
-                        hide_index=True, height=250,
+                        height=250,
                     )
                 else:
                     st.write("All readings are available.")
             with st.expander("Recent sensor readings", expanded=True):
-                st.dataframe(
-                    original.loc[data.timestamps.index[-50:], [data.time_column, sensor]], hide_index=True, height=300,
+                show_table(
+                    original.loc[data.timestamps.index[-50:], [data.time_column, sensor]], height=300,
                 )
 
         with st.expander(f"{label} recovery activity"):
@@ -121,6 +123,7 @@ def show_dataset_recovery(workspace, filename, go) -> None:
     with recovery_tab:
         if recovery_tab.open and result_table is not None:
             with st.container(key="recovery_results"):
+                st.subheader(f"{label} recovery results")
                 for method, result in results.items():
                     recovered = int((result.status == RECOVERED).sum())
                     st.write(f"**{method}** · {recovered:,} recovered · {missing_count - recovered:,} still missing")
@@ -135,8 +138,8 @@ def show_dataset_recovery(workspace, filename, go) -> None:
                 display["Original"] = "Missing"
                 for method in results:
                     display[method] = pd.to_numeric(display[method], errors="coerce")
-                st.dataframe(display, hide_index=True, height=240, column_config={
-                    name: st.column_config.NumberColumn(format="%.6g")
+                show_table(display, height=280, column_config={
+                    name: st.column_config.NumberColumn(alignment="left", format="%.6g")
                     for name in (*results, "Lagrange − Linear") if name in display
                 })
             else:
@@ -180,5 +183,5 @@ def show_dataset_recovery(workspace, filename, go) -> None:
                 st.info(f"{remaining:,} readings remain missing.")
             if summary["Numerically Invalid"].sum():
                 st.warning("Numerically invalid estimates are counted in the recovery summary.")
-            st.dataframe(summary, hide_index=True)
+            show_table(summary)
             download_csv("Download all-sensor CSV", completed, f"{stem}_all_sensors_{all_method.lower()}.csv")

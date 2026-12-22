@@ -6,6 +6,7 @@ gatherUsageStats = false
 
 [theme]
 base = "light"
+baseFontSize = 17
 primaryColor = "#08675E"
 backgroundColor = "#F1F5F4"
 secondaryBackgroundColor = "#FFFFFF"
