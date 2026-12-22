@@ -115,7 +115,7 @@ def main() -> None:
         state.simulation.running = False
     with st.sidebar:
         st.caption(f"● Dataset ready · {selected[1]}" if selected else "○ Awaiting dataset")
-        st.caption("Methods · Linear and local Lagrange interpolation")
+        st.caption("Methods · Linear, Lagrange, Newton Forward, and Newton Backward")
 
     workspace, filename = selected if selected else (None, "")
     if page == "Live Manual Estimator":

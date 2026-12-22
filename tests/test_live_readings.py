@@ -5,6 +5,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from data_processing.live_readings import ESTIMATED, PENDING, elapsed_time, estimate_readings, save_reading
+from data_processing.missing_values import METHODS
 from visualization.graphs import sensor_figure
 
 
@@ -15,7 +16,7 @@ def enter(*rows, date_time=False):
     return readings
 
 
-@pytest.mark.parametrize("method", ["Linear", "Lagrange"])
+@pytest.mark.parametrize("method", METHODS)
 def test_consecutive_gaps_and_boundaries_use_original_anchors(method):
     readings = enter(("10", None), ("5", "35"), ("0", None), ("1", "15"), ("2", None), ("3", None))
     original, result, table = estimate_readings(readings, method)

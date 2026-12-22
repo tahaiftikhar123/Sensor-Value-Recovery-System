@@ -1,6 +1,7 @@
 """Detect gaps, reconstruct readings, and assemble export tables."""
 
 from dataclasses import dataclass
+from itertools import combinations
 from math import fsum
 
 import numpy as np
@@ -9,8 +10,10 @@ import pandas as pd
 from data_processing.validation import ValidatedData
 from numerical_methods.lagrange_interpolation import lagrange_weights, local_indices
 from numerical_methods.linear_interpolation import linear_weights
+from numerical_methods.newton_interpolation import NEWTON_METHODS, NewtonCalculation, newton_calculation, newton_indices
 
-METHODS = ("Linear", "Lagrange")
+DEFAULT_COMPARISON = ("Linear", "Lagrange")
+METHODS = (*DEFAULT_COMPARISON, *NEWTON_METHODS)
 RECORDED = "Recorded"
 RECOVERED = "Recovered"
 BOUNDARY = "Outside known time range"
@@ -33,6 +36,7 @@ class Estimate:
     anchors: tuple[int, ...] = ()
     weights: tuple[float, ...] = ()
     contributions: tuple[float, ...] = ()
+    newton: NewtonCalculation | None = None
 
     @property
     def degree(self) -> int | None:
@@ -58,12 +62,23 @@ def estimate_at(
         return Estimate(target, method, INSUFFICIENT)
     if right == 0 or right == len(known):
         return Estimate(target, method, BOUNDARY)
-    selected = slice(right - 1, right + 1) if method == "Linear" else local_indices(
-        known_times, target, right, max_points,
-    )
+    if method == "Linear":
+        selected = slice(right - 1, right + 1)
+    elif method in NEWTON_METHODS:
+        selected = newton_indices(known_times, target, right, max_points)
+    else:
+        selected = local_indices(known_times, target, right, max_points)
     anchors = tuple(map(int, known[selected]))
     positions = known_times[selected]
     try:
+        if method in NEWTON_METHODS:
+            calculation = newton_calculation(
+                float(target), positions, readings[list(anchors)], backward=method == "Newton Backward",
+            )
+            value = calculation.value
+            if np.isfinite(value):
+                return Estimate(target, method, RECOVERED, value, anchors, newton=calculation)
+            return Estimate(target, method, INVALID, anchors=anchors)
         weights = (
             linear_weights(float(target), *map(float, positions)) if method == "Linear"
             else lagrange_weights(float(target), positions)
@@ -128,12 +143,12 @@ def sensor_results(
         table[method] = completed
         table[f"{method} status"] = result.status
 
-    if len(results) == 2:
-        linear, lagrange = results["Linear"], results["Lagrange"]
+    for first, second in combinations(results, 2):
+        baseline, other = results[first], results[second]
         with np.errstate(over="ignore", invalid="ignore"):
-            difference = lagrange.values - linear.values
-        table["Lagrange − Linear"] = np.where(
-            (linear.status == RECOVERED) & (lagrange.status == RECOVERED) & np.isfinite(difference),
+            difference = other.values - baseline.values
+        table[f"{second} − {first}"] = np.where(
+            (baseline.status == RECOVERED) & (other.status == RECOVERED) & np.isfinite(difference),
             difference,
             np.nan,
         )

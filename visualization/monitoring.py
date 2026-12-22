@@ -5,7 +5,7 @@ from html import escape
 import numpy as np
 import streamlit as st
 
-from data_processing.missing_values import sensor_label
+from data_processing.missing_values import METHODS, sensor_label
 from data_processing.workspace import Workspace, status_counts
 
 
@@ -48,7 +48,7 @@ def show_control_room(workspace: Workspace, go) -> None:
     st.title("Industrial Control Room")
     st.caption("Dataset availability and recovery across the active sensor channels.")
     data = workspace.data
-    method = "Linear" if workspace.mode == "Compare both methods" else workspace.mode
+    method = workspace.mode if workspace.mode in METHODS else "Linear"
     recovered_mask = workspace.recovered_mask(method)
     missing, recovered, remaining, completeness = status_counts(
         data.readings.notna().to_numpy(), recovered_mask.to_numpy(),

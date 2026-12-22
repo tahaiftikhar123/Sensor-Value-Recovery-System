@@ -7,8 +7,8 @@ import pandas as pd
 
 from data_processing.missing_values import RECOVERED, Recovery
 
-COLORS = {"Linear": "#07897A", "Lagrange": "#A35B22"}
-MARKERS = {"Linear": "o", "Lagrange": "^"}
+COLORS = {"Linear": "#07897A", "Lagrange": "#A35B22", "Newton Forward": "#6246A3", "Newton Backward": "#23649B"}
+MARKERS = {"Linear": "o", "Lagrange": "^", "Newton Forward": "s", "Newton Backward": "D"}
 
 
 def sensor_figure(
@@ -34,7 +34,7 @@ def sensor_figure(
     if results is None:
         ax.set_title(f"{label} · Original readings", loc="left", fontweight="bold")
     else:
-        title = "Method comparison" if len(results) == 2 else "Reconstructed readings"
+        title = "Method comparison" if len(results) > 1 else "Reconstructed readings"
         ax.set_title(f"{label} · {title}", loc="left", fontweight="bold")
         for method, result in results.items():
             recovered = result.status == RECOVERED

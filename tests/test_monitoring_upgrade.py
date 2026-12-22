@@ -163,6 +163,32 @@ def test_heatmap_recovers_selected_method_on_demand_and_keeps_original_view():
     assert "Lagrange" not in workspace.batches
 
 
+def test_newton_pair_selection_updates_recovery_and_accuracy_tables():
+    app = AppTest.from_file(Path(__file__).resolve().parents[1] / "app.py", default_timeout=20).run()
+    app.radio(key="page").set_value("Dataset Recovery").run()
+    next(widget for widget in app.selectbox if widget.label == "Interpolation method").select("Compare methods").run()
+    selected = ["Linear", "Newton Forward"]
+    app.multiselect(key="dataset_comparison_methods").set_value(selected).run()
+    next(button for button in app.button if button.label == "Apply interpolation").click().run()
+
+    app.session_state["dataset_panels"] = "Recovery Results"
+    app.run()
+    assert not app.exception
+    table = next(item.value for item in app.dataframe if "Newton Forward − Linear" in item.value)
+    np.testing.assert_allclose(table["Newton Forward − Linear"], table["Newton Forward"] - table["Linear"])
+
+    app.session_state["dataset_panels"] = "Accuracy"
+    app.run()
+    methods = next(widget for widget in app.multiselect if widget.label == "Methods to evaluate")
+    assert methods.value == selected
+    methods.set_value(["Lagrange", "Newton Backward"]).run()
+    assert not app.exception
+    metrics = next(item.value for item in app.dataframe if "RMSE" in item.value)
+    assert metrics["Method"].tolist() == ["Lagrange", "Newton Backward"]
+    assert metrics["Evaluated"].nunique() == 1
+    assert not any("tied for the lowest Predictions" in item.value for item in app.markdown)
+
+
 def test_after_recovery_replay_leaves_unarrived_gap_pending():
     app = AppTest.from_file(Path(__file__).resolve().parents[1] / "app.py", default_timeout=20).run()
     sim = app.session_state["simulation"]

@@ -41,13 +41,13 @@ Upload a UTF-8 comma-separated file with a unique header, unique valid timestamp
 | Page | What to try |
 | --- | --- |
 | **Control Room** | Review original and current completeness, the latest recorded values, and trends from the dataset. Select a sensor name to open its analysis, or recover all sensors for the current method. |
-| **Dataset Recovery** | Choose the sample or upload a CSV in **Active dataset**. Select a sensor and Linear, Lagrange, or both. Apply interpolation and inspect the Overview, Recovery Results, Visualization, Accuracy, and Export panels. |
+| **Dataset Recovery** | Choose a sensor and a method, or choose **Compare methods** and select any two to four. Apply interpolation and open **Recovery Results** for signed differences, **Visualization** for the chart, and **Export** for the CSV. |
 | **Live Simulator** | Start or step through chronological replay. Use **Trigger Failure** to schedule one, several consecutive, or randomly selected gaps for a sensor. Pause or resume, select playback speed and method, and inspect the rolling plot and recovery log. |
 | **Live Manual Estimator** | Enter observations and gaps one at a time. The manual workspace has its own session state. |
-| **Interpolation Laboratory** | Edit or add x/y points, load a known window from the selected sensor, move the target, and expand the actual calculation. Deleting a known point holds its value aside for evaluating the estimate at that x-position. |
+| **Interpolation Laboratory** | Edit x/y points, choose methods and a target, and expand their calculations. For Newton, select a maximum of two to four equally spaced points. Enter a reference value or delete a recorded point and set the target to its x-position to see absolute errors. |
 | **Recovery Heatmap** | Select the active dataset or already replayed rows. Filter sensors, choose a row window and method, and switch views. **After Recovery** computes any missing batch estimates for the selected dataset sensors and method, or displays estimates already made during replay. Select a cell to see its timestamp, value, estimate, and anchors. |
 
-Dataset accuracy evaluation hides approximately 10% of eligible known readings with a fixed seed. Both methods use the same remaining observations and are scored on shared finite estimates. CSV exports retain original row order, timestamp text, recorded values, and metadata. Unrecoverable readings remain blank.
+In **Accuracy**, choose methods, the holdout percentage, and the random seed. The defaults hide approximately 10% of eligible recorded readings with seed 42. MAE and RMSE use the same readings with finite estimates from every selected method. Expand **Held-out readings and errors** for individual predictions and absolute errors. CSV exports retain original row order, timestamp text, recorded values, and metadata. Unrecoverable readings remain blank.
 
 Replay speed controls arrival in the browser, independently of the original sampling interval. Navigating away pauses playback. The simulator retains each estimate as first calculated, using only recorded values received by that step. Intentionally hidden readings can be evaluated against their originals. Unknown source gaps have no ground truth, and an edge gap without both anchors may remain pending at the end of playback.
 
@@ -65,15 +65,16 @@ The app sorts data chronologically and converts timestamps to elapsed hours from
 
 - **Linear interpolation** uses the closest known reading on either side of the gap. The formula is `y(x) = y₀ + ((x − x₀) / (x₁ − x₀)) × (y₁ − y₀)`. The code evaluates its equivalent weighted sum to reduce overflow risk.
 - **Local Lagrange interpolation** starts with the bracketing pair and adds the nearest remaining originals, up to four points. For each anchor `i`, the basis `Lᵢ(x) = ∏ⱼ≠ᵢ (x − xⱼ) / (xᵢ − xⱼ)` is multiplied by its reading, giving `P(x) = Σᵢ yᵢ Lᵢ(x)`. Two, three, or four points give a polynomial of degree at most one, two, or three, respectively.
+- **Newton Forward interpolation** uses forward finite differences from the earliest point in an evenly spaced group of original readings. **Newton Backward interpolation** uses backward finite differences from the latest point. Both use the same local point selection, so their estimates agree up to rounding when they use those points. The engine tries up to four points and reduces the degree when fewer equally spaced points span the gap. With two points, the polynomial is linear.
 - **Accuracy** uses mean absolute error `MAE = Σ |actual − estimate| / n` and root mean squared error `RMSE = √(Σ (actual − estimate)² / n)`. Lower scores describe performance on this held-out sample.
 
-Both interpolation formulas are implemented directly. Missing values outside the known range remain blank. Estimates depend on nearby observations and can be inaccurate during sudden changes or long gaps. Local polynomial estimates may overshoot. Lagrange can score higher or lower than Linear depending on the sensor and the observations used.
+Missing values outside the known range remain blank. Local polynomial estimates may overshoot during sudden changes or long gaps. Compare methods using the same held-out readings for the sensor you want to recover.
 
 ## Project files
 
 - `app.py` runs the Streamlit interface and CSV downloads.
 - `data_processing/` loads, validates, summarizes, and reconstructs sensor data.
-- `numerical_methods/` implements the two interpolation formulas.
+- `numerical_methods/` implements the interpolation formulas.
 - `evaluation/` computes reproducible held-out metrics.
 - `visualization/` contains the Streamlit views, dashboard styling, Matplotlib graphs, and selectable recovery heatmap.
 - `datasets/` contains the original IIoT CSV.

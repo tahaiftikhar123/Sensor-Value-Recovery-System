@@ -90,4 +90,6 @@ def test_single_and_comparison_exports_keep_original_order_and_statuses():
             assert exported[f"{method} status"].tolist() == [
                 "Recovered", "Recorded", "Recorded", "Outside known time range",
             ]
-        assert ("Lagrange − Linear" in exported) == (len(selected) == 2)
+        assert ("Lagrange − Linear" in exported) == ("Lagrange" in selected)
+        if "Newton Forward" in selected:
+            assert exported["Newton Forward − Linear"].tolist() == ["0.0", "", "", ""]

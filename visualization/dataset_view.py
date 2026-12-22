@@ -2,26 +2,39 @@
 
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import streamlit as st
 
-from data_processing.missing_values import INVALID, METHODS, RECOVERED, missing_summary, recover_all, sensor_label, sensor_results
+from data_processing.missing_values import (
+    DEFAULT_COMPARISON, INVALID, METHODS, RECOVERED, missing_summary, recover_all, sensor_label, sensor_results,
+)
 from data_processing.validation import normalized
 from evaluation.accuracy import evaluate
 from visualization.dashboard import download_csv, show_table
 from visualization.graphs import sensor_figure
-from visualization.laboratory import COMPARE
+from numerical_methods.newton_interpolation import NEWTON_METHODS
+from visualization.laboratory import COMPARE, comparison_methods
 
 
-def show_evaluation(hours, readings) -> None:
-    evaluation = evaluate(hours, readings)
+def show_evaluation(hours, readings, timestamps, selected_methods) -> None:
+    method_col, holdout_col, seed_col = st.columns([2, 1, 1])
+    methods = method_col.multiselect(
+        "Methods to evaluate", METHODS, default=selected_methods, key=f"accuracy_methods_{selected_methods}",
+    )
+    holdout = holdout_col.number_input("Holdout (%)", 1, 90, 10, help="Share of eligible recorded readings to hide.")
+    seed = seed_col.number_input("Random seed", 0, 2**32 - 1, 42, help="Change this to choose a different holdout sample.")
+    if not methods:
+        st.info("Select at least one method to evaluate.")
+        return
+    evaluation = evaluate(hours, readings, seed, methods=tuple(methods), holdout_percent=holdout)
     if not evaluation.held_out:
         st.info("Accuracy evaluation needs at least three recorded readings.")
         return
 
     st.caption(
         f"{evaluation.held_out:,} recorded readings were temporarily hidden. "
-        f"Both methods were scored on the same {evaluation.compared:,} readings with finite estimates."
+        f"{evaluation.compared:,} readings had a finite estimate from every selected method and were included in the scores."
     )
     show_table(
         evaluation.metrics,
@@ -30,17 +43,22 @@ def show_evaluation(hours, readings) -> None:
         },
     )
     if evaluation.compared < evaluation.held_out:
-        st.warning("Some held-out readings had an invalid estimate and were excluded from both scores.")
+        st.warning("Readings without a finite estimate from every selected method were excluded from the MAE and RMSE scores.")
 
     scores = evaluation.metrics.set_index("Method")
     for metric in ("MAE", "RMSE"):
         values = scores[metric]
-        if values.isna().any():
-            st.caption(f"{metric} comparison is unavailable.")
-        elif values.nunique() == 1:
-            st.write(f"Both methods tied on {metric} for the evaluated readings.")
+        if len(methods) < 2 or values.isna().any():
+            continue
+        best = values.index[np.isclose(values, values.min(), rtol=1e-12, atol=1e-12)].tolist()
+        if len(best) == 1:
+            st.write(f"{best[0]} had the lowest {metric} on the evaluated readings.")
         else:
-            st.write(f"{values.idxmin()} had the lower {metric} on the evaluated readings.")
+            st.write(f"{', '.join(best)} tied for the lowest {metric} on the evaluated readings.")
+    with st.expander("Held-out readings and errors"):
+        details = evaluation.details.copy()
+        details.insert(0, "Timestamp", timestamps.iloc[details.index].to_numpy())
+        show_table(details, height=315)
 
 
 def show_dataset_recovery(workspace, filename, go) -> None:
@@ -53,7 +71,8 @@ def show_dataset_recovery(workspace, filename, go) -> None:
     sensor = sensor_col.selectbox("Sensor", sensors, index=sensors.index(workspace.sensor),
                                   key="dataset_sensor", format_func=sensor_label)
     modes = (*METHODS, COMPARE)
-    mode = method_col.selectbox("Interpolation method", modes, index=modes.index(workspace.mode))
+    default_mode = workspace.mode if workspace.mode in modes else COMPARE
+    mode = method_col.selectbox("Interpolation method", modes, index=modes.index(default_mode))
     heatmap_col.button("Open sensor heatmap", on_click=go, args=("Recovery Heatmap", sensor))
     workspace.sensor, workspace.mode = sensor, mode
     label = sensor_label(sensor)
@@ -69,8 +88,11 @@ def show_dataset_recovery(workspace, filename, go) -> None:
         show_table(original.head(20))
         st.caption(f"Showing the first {min(len(original), 20):,} records in their original order.")
 
-    methods = METHODS if mode == COMPARE else (mode,)
-    if st.button("Apply interpolation", icon=":material/auto_fix_high:", type="primary"):
+    methods = comparison_methods(mode, key="dataset_comparison_methods")
+    ready = len(methods) >= (2 if mode == COMPARE else 1)
+    if any(method in NEWTON_METHODS for method in methods):
+        st.caption("Newton methods use up to four evenly spaced original readings near each gap. With two points, the estimate is linear.")
+    if st.button("Apply interpolation", icon=":material/auto_fix_high:", type="primary", disabled=not ready):
         for method in methods:
             workspace.apply(method, (sensor,))
     results = {method: workspace.results[method][sensor] for method in methods
@@ -119,7 +141,10 @@ def show_dataset_recovery(workspace, filename, go) -> None:
             if not entries:
                 st.caption("Apply interpolation to record a recovery event.")
 
-    result_table = sensor_results(original, data, sensor, results) if results and (recovery_tab.open or export_tab.open) else None
+    have_results = ready and len(results) == len(methods)
+    result_table = (
+        sensor_results(original, data, sensor, results) if have_results and (recovery_tab.open or export_tab.open) else None
+    )
     with recovery_tab:
         if recovery_tab.open and result_table is not None:
             with st.container(key="recovery_results"):
@@ -140,8 +165,10 @@ def show_dataset_recovery(workspace, filename, go) -> None:
                     display[method] = pd.to_numeric(display[method], errors="coerce")
                 show_table(display, height=280, column_config={
                     name: st.column_config.NumberColumn(alignment="left", format="%.6g")
-                    for name in (*results, "Lagrange − Linear") if name in display
+                    for name in display if name in results or " − " in name
                 })
+                if len(results) > 1:
+                    st.caption("Difference columns subtract the second named estimate from the first. They appear when both methods recovered the gap.")
             else:
                 st.info("All readings for this sensor are available.")
         else:
@@ -149,14 +176,17 @@ def show_dataset_recovery(workspace, filename, go) -> None:
 
     if chart_tab.open:
         with chart_tab, st.container(border=True, key="recovery_charts"):
-            if results:
+            if have_results:
                 st.pyplot(sensor_figure(data.timestamps, values, label, results))
             st.pyplot(sensor_figure(data.timestamps, values, label))
 
     with accuracy_tab, st.container(border=True, key="accuracy_card"):
         st.subheader(f"{label} accuracy evaluation")
         if accuracy_tab.open:
-            show_evaluation(data.hours, values)
+            defaults = methods if ready and mode == COMPARE else (
+                DEFAULT_COMPARISON if mode not in NEWTON_METHODS else ("Linear", mode)
+            )
+            show_evaluation(data.hours, values, data.timestamps, defaults)
 
     if not export_tab.open:
         return
@@ -164,7 +194,7 @@ def show_dataset_recovery(workspace, filename, go) -> None:
         st.subheader(f"{label} CSV export")
         stem = Path(filename).stem
         if result_table is not None:
-            method_slug = "linear_vs_lagrange" if mode == COMPARE else mode.lower()
+            method_slug = "_vs_".join(normalized(method) for method in methods)
             download_csv("Download sensor CSV", result_table, f"{stem}_{normalized(sensor)}_{method_slug}.csv")
         else:
             st.info("Apply interpolation for this sensor to create its download.")
@@ -184,4 +214,4 @@ def show_dataset_recovery(workspace, filename, go) -> None:
             if summary["Numerically Invalid"].sum():
                 st.warning("Numerically invalid estimates are counted in the recovery summary.")
             show_table(summary)
-            download_csv("Download all-sensor CSV", completed, f"{stem}_all_sensors_{all_method.lower()}.csv")
+            download_csv("Download all-sensor CSV", completed, f"{stem}_all_sensors_{normalized(all_method)}.csv")

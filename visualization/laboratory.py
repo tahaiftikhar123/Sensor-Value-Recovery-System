@@ -2,19 +2,30 @@
 
 from base64 import b64encode
 from io import BytesIO
+from itertools import combinations
 
 import numpy as np
 import pandas as pd
 import streamlit as st
 from matplotlib.figure import Figure
 
-from data_processing.missing_values import METHODS, RECORDED, RECOVERED, estimate_at, sensor_label
+from data_processing.missing_values import DEFAULT_COMPARISON, METHODS, RECORDED, RECOVERED, estimate_at, sensor_label
 from numerical_methods.lagrange_interpolation import lagrange_interpolate
+from numerical_methods.newton_interpolation import NEWTON_METHODS, newton_calculation
 from visualization.dashboard import TABLE_ROW_HEIGHT, show_table
-from visualization.graphs import COLORS
+from visualization.graphs import COLORS, MARKERS
 
 DEFAULT_POINTS = ((0.0, 20.0), (2.0, 26.0), (4.0, 22.0), (6.0, 34.0))
-COMPARE = "Compare both methods"
+COMPARE = "Compare methods"
+
+
+def comparison_methods(mode: str, *, key: str) -> tuple[str, ...]:
+    if mode != COMPARE:
+        return (mode,)
+    methods = st.multiselect("Methods to compare", METHODS, default=DEFAULT_COMPARISON, key=key)
+    if len(methods) < 2:
+        st.info("Select at least two methods to compare.")
+    return tuple(methods)
 
 
 def prepare_points(points: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
@@ -35,6 +46,26 @@ def calculation_details(estimate, x, y, timestamps=None) -> None:
         return
     with st.expander(f"{estimate.method} calculation"):
         anchors = list(estimate.anchors)
+        st.caption(f"Target x = {estimate.target:.12g} · {len(anchors)} anchors · degree {estimate.degree}")
+        if estimate.newton is not None:
+            calculation = estimate.newton
+            backward = estimate.method == "Newton Backward"
+            if backward:
+                st.latex(r"p=(x-x_n)/h,\quad P(x)=y_n+p\nabla y_n+\frac{p(p+1)}{2!}\nabla^2 y_n+\cdots")
+            else:
+                st.latex(r"p=(x-x_0)/h,\quad P(x)=y_0+p\Delta y_0+\frac{p(p-1)}{2!}\Delta^2 y_0+\cdots")
+            st.write(f"Anchor spacing h = {calculation.step:.9g} · p = {calculation.p:.9g}")
+            observations = pd.DataFrame({"x": x[anchors], "Observed y": y[anchors]})
+            if timestamps is not None:
+                observations.insert(0, "Anchor time (UTC)", timestamps.iloc[anchors].to_numpy())
+                st.caption("x is elapsed hours from the first dataset timestamp.")
+            show_table(observations)
+            show_table(pd.DataFrame({
+                "Order": range(len(anchors)), "Finite difference": calculation.differences,
+                "Factor": calculation.factors, "Contribution": calculation.terms,
+            }))
+            st.write(f"Sum of contributions = **{estimate.value:.10g}**")
+            return
         details = pd.DataFrame({
             "x": x[anchors], "Observed y": y[anchors], "Weight": estimate.weights,
             "Contribution": estimate.contributions,
@@ -42,7 +73,6 @@ def calculation_details(estimate, x, y, timestamps=None) -> None:
         if timestamps is not None:
             details.insert(0, "Anchor time (UTC)", timestamps.iloc[anchors].to_numpy())
             st.caption("x is elapsed hours from the first dataset timestamp.")
-        st.caption(f"Target x = {estimate.target:.12g} · {len(anchors)} anchors · degree {estimate.degree}")
         if estimate.method == "Linear":
             x0, x1 = x[anchors]
             y0, y1 = y[anchors]
@@ -57,25 +87,33 @@ def calculation_details(estimate, x, y, timestamps=None) -> None:
         })
 
 
-def laboratory_figure(x, y, target, estimates, count):
+def laboratory_figure(x, y, target, estimates, counts):
     fig = Figure(figsize=(8, 3.8), layout="constrained", facecolor="white")
     ax = fig.subplots()
     ax.axvline(target, color="#78958D", linestyle="--", linewidth=1.2, label="Target x")
     if "Linear" in estimates:
         ax.plot(x, y, color=COLORS["Linear"], linewidth=2, label="Piecewise linear")
-    if "Lagrange" in estimates:
-        estimate = estimates["Lagrange"]
+    for method, estimate in estimates.items():
+        if method == "Linear":
+            continue
         anchors = list(estimate.anchors)
         if estimate.status == RECORDED:
             i = min(anchors[0], len(x) - 2)
             adjacent = float(x[i]) + (float(x[i+1]) - float(x[i])) / 2
-            anchors = list(estimate_at(x, y, adjacent, "Lagrange", count).anchors)
-        if len(anchors) > 1:
+            anchors = list(estimate_at(x, y, adjacent, method, counts[method]).anchors)
+        if estimate.status in (RECORDED, RECOVERED) and len(anchors) > 1:
             xs, ys = x[anchors], y[anchors]
             domain = np.linspace(xs[0], xs[-1], 160)
             try:
-                ax.plot(domain, [lagrange_interpolate(float(point), xs, ys) for point in domain],
-                        color=COLORS["Lagrange"], linewidth=2, label="Local Lagrange")
+                if method in NEWTON_METHODS:
+                    curve = [
+                        newton_calculation(float(point), xs, ys, backward=method == "Newton Backward").value
+                        for point in domain
+                    ]
+                else:
+                    curve = [lagrange_interpolate(float(point), xs, ys) for point in domain]
+                style = {"Linear": "-", "Lagrange": "-", "Newton Forward": "--", "Newton Backward": ":"}
+                ax.plot(domain, curve, color=COLORS[method], linestyle=style[method], linewidth=2, label=f"Local {method}")
             except (ArithmeticError, ValueError):
                 pass
     ax.scatter(x, y, s=36, color="#344F5D", label="Recorded observations", zorder=3)
@@ -85,7 +123,7 @@ def laboratory_figure(x, y, target, estimates, count):
             ax.scatter(x[anchors], y[anchors], s=87, facecolor="none", edgecolor="#5A8578", label="Selected anchors", zorder=4)
     for method, estimate in estimates.items():
         if estimate.status == RECOVERED:
-            ax.scatter([target], [estimate.value], s=65, marker="o" if method == "Linear" else "^",
+            ax.scatter([target], [estimate.value], s=65, marker=MARKERS[method],
                        color=COLORS[method], zorder=5, label=f"{method} estimate")
     ax.set(xlabel="Independent variable x", ylabel="Observed value y")
     ax.legend(loc="best", fontsize=9, ncols=2)
@@ -116,7 +154,7 @@ def replace_points(points, sensor: str | None = None) -> None:
 
 def show_laboratory(workspace) -> None:
     st.title("Interactive Interpolation Laboratory")
-    st.caption("Edit observations and examine the weights each method assigns around the target.")
+    st.caption("Edit observations and see how each method estimates the target reading.")
     state = st.session_state
     if "lab_points" not in state:
         replace_points(pd.DataFrame(DEFAULT_POINTS, columns=["x", "y"]))
@@ -159,7 +197,17 @@ def show_laboratory(workspace) -> None:
                 }), sensor_label(sensor))
                 st.rerun()
         mode = st.selectbox("Interpolation", [COMPARE, *METHODS], key="lab_method")
-        count = st.selectbox("Lagrange points", (2, 3, 4), index=2, key="lab_count", disabled=mode == "Linear")
+        methods = comparison_methods(mode, key="lab_comparison_methods")
+        lagrange_count = st.selectbox("Lagrange points", (2, 3, 4), index=2, key="lab_count", disabled="Lagrange" not in methods)
+        newton_count = 4
+        if any(method in NEWTON_METHODS for method in methods):
+            newton_count = st.selectbox(
+                "Maximum Newton points", (2, 3, 4), index=2,
+                help="Newton uses evenly spaced points. A two-point estimate is linear.",
+            )
+            st.caption("Forward starts at the first selected point and Backward starts at the last. They give the same polynomial on the same points.")
+        if mode == COMPARE and len(methods) < 2:
+            return
         try:
             x, y = prepare_points(edited)
         except ValueError as error:
@@ -185,16 +233,20 @@ def show_laboratory(workspace) -> None:
         target = st.number_input("Target x", low, high, value=None, step=step, key=input_key,
                                  on_change=synchronize, args=(input_key, slider_key), format="%.12g")
         state.lab_target = target
+        hidden = state.get("lab_hidden", {})
+        actual = hidden.get(target) if target not in x else None
+        if st.checkbox("Enter a reference reading"):
+            actual = st.number_input("Actual reading at target x", value=actual, step=0.1, format="%.9g")
 
     with results, st.container(border=True):
-        methods = METHODS if mode == COMPARE else (mode,)
-        estimates = {method: estimate_at(x, y, target, method, count) for method in methods}
+        counts = {"Linear": 2, "Lagrange": lagrange_count, **dict.fromkeys(NEWTON_METHODS, newton_count)}
+        estimates = {method: estimate_at(x, y, target, method, counts[method]) for method in methods}
         if max(np.max(np.abs(x)), np.max(np.abs(y))) < 1e150:
-            show_laboratory_chart(laboratory_figure(x, y, target, estimates, count))
+            show_laboratory_chart(laboratory_figure(x, y, target, estimates, counts))
         else:
             st.caption("The observation range is too large to plot at readable scale.")
         with st.container(key="lab_estimates"):
-            columns = st.columns(len(methods) + int(mode == COMPARE), gap="small", vertical_alignment="top")
+            columns = st.columns(len(methods) + int(len(methods) == 2), gap="small", vertical_alignment="top")
         for column, (method, estimate) in zip(columns, estimates.items()):
             column.metric(f"{method} value", f"{estimate.value:.9g}" if np.isfinite(estimate.value) else "—")
             if estimate.status == RECORDED:
@@ -203,15 +255,25 @@ def show_laboratory(workspace) -> None:
                 column.caption(f"{len(estimate.anchors)} points · degree {estimate.degree}")
             else:
                 column.caption(estimate.status)
-        if mode == COMPARE:
-            difference = abs(estimates["Linear"].value - estimates["Lagrange"].value)
+        if len(methods) == 2:
+            first, second = methods
+            difference = abs(estimates[second].value - estimates[first].value)
             columns[-1].metric("Absolute difference", f"{difference:.9g}" if np.isfinite(difference) else "—")
-        hidden = state.get("lab_hidden", {})
-        if target in hidden and target not in x:
+        if len(methods) > 1:
+            differences = [
+                (f"{second} − {first}", estimates[second].value - estimates[first].value)
+                for first, second in combinations(methods, 2)
+            ]
+            with st.expander("Differences between estimates", expanded=len(methods) > 2):
+                show_table(pd.DataFrame([
+                    (label, value, abs(value)) if np.isfinite(value) else (label, np.nan, np.nan)
+                    for label, value in differences
+                ], columns=["Comparison", "Signed difference", "Absolute difference"]))
+        if actual is not None:
             for method, estimate in estimates.items():
-                if estimate.status == RECOVERED:
-                    st.write(f"{method} held-out actual {hidden[target]:.9g} · Absolute error {abs(estimate.value - hidden[target]):.9g}")
+                if np.isfinite(estimate.value):
+                    st.write(f"{method} · Reference {actual:.9g} · Absolute error {abs(estimate.value - actual):.9g}")
         elif mode == COMPARE:
-            st.caption("Accuracy requires a known target value. Higher polynomial degree can amplify changes near a gap.")
+            st.caption("Enter a reference reading at the target to calculate each method’s absolute error.")
         for estimate in estimates.values():
             calculation_details(estimate, x, y)

@@ -35,7 +35,8 @@ def show_heatmap(workspace, simulation) -> None:
     sensors = data.readings.columns.tolist()
     sensor = controls[2].selectbox("Sensor filter", [None, *sensors], key="heat_sensor",
                                   format_func=lambda name: sensor_label(name) if name is not None else "All sensors")
-    method = controls[3].selectbox("Dataset method", METHODS, index=int(workspace.mode == "Lagrange"), disabled=replay)
+    default_method = workspace.mode if workspace.mode in METHODS else METHODS[0]
+    method = controls[3].selectbox("Dataset method", METHODS, index=METHODS.index(default_method), disabled=replay)
     size = controls[4].selectbox("Window size", (25, 50, 100, 200))
     if replay and not simulation.position:
         st.info("Start or step through Live Simulator to inspect replayed rows.")
